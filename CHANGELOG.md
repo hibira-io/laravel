@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
 
 - Waiting rooms: `HIBIRA_WAITING_ROOM_FAIL_OPEN=true` lets visitors
   without a pass through when the waiting page doesn't answer within
