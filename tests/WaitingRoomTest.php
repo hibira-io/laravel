@@ -34,6 +34,9 @@ class WaitingRoomTest extends TestCase
             $router->get('/drop', function () {
                 return 'number '.request()->attributes->get('hibira_pass')->number;
             });
+            $router->get('/drop-open', function () {
+                return request()->attributes->get('hibira_fail_open') ? 'let in' : 'pass';
+            });
             $router->post('/checkout', function () {
                 return 'paid';
             });
@@ -189,6 +192,28 @@ class WaitingRoomTest extends TestCase
         $this->app->forgetInstance(WaitingRooms::class);
 
         $this->post('/checkout')->assertStatus(200);
+    }
+
+    public function test_fail_open_lets_visitors_through_when_the_waiting_page_is_down()
+    {
+        WaitingRooms::forgetProbes();
+        config(['hibira.waiting_rooms.fail_open' => true]);
+        $this->fakeHibira([[522, '']]);
+
+        $this->get('/drop-open')->assertStatus(200)->assertSee('let in');
+        $this->post('/checkout')->assertStatus(200);
+        $this->assertCount(1, $this->history, 'the answer is reused');
+        $this->assertSame(['GET', '/waitroom/pk_test/presale'], array_slice($this->history[0], 0, 2));
+    }
+
+    public function test_fail_open_keeps_the_queue_when_the_waiting_page_answers()
+    {
+        WaitingRooms::forgetProbes();
+        config(['hibira.waiting_rooms.fail_open' => true]);
+        $this->fakeHibira([[200, '{}']]);
+
+        $this->get('/drop?seat=a1')->assertRedirect();
+        $this->postJson('/checkout')->assertStatus(403);
     }
 
     public function test_signs_api_calls()

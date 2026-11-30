@@ -104,6 +104,10 @@ return [
         'enabled' => env('HIBIRA_WAITING_ROOMS', true),
         'previous_secret' => env('HIBIRA_PREVIOUS_APP_SECRET'),
         'page_host' => env('HIBIRA_WAITING_ROOM_HOST'),
+        // Let visitors without a pass through when the waiting page doesn't
+        // answer within fail_open_timeout seconds (or answers with a 5xx).
+        'fail_open' => env('HIBIRA_WAITING_ROOM_FAIL_OPEN', false),
+        'fail_open_timeout' => env('HIBIRA_WAITING_ROOM_FAIL_OPEN_TIMEOUT', 1.5),
     ],
 
     /*

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Waiting rooms: `HIBIRA_WAITING_ROOM_FAIL_OPEN=true` lets visitors
+  without a pass through when the waiting page doesn't answer within
+  `HIBIRA_WAITING_ROOM_FAIL_OPEN_TIMEOUT` seconds (default 1.5; a timeout,
+  network error or 5xx), instead of sending them to a page that won't load.
+  One check per room, kept 15 seconds (`WaitingRooms::reachable()`). The
+  request gets `hibira_fail_open = true` and no pass.
+
 ## 0.6.0
 
 - `hibira:check` (and `hibira:doctor`) now connects to the WebSocket the
