@@ -316,6 +316,13 @@ $pass->number;   // queue number
 $pass->ticketId; // record it at checkout to allow one checkout per number
 ```
 
+To keep the site open if the waiting page can't be reached, set
+`HIBIRA_WAITING_ROOM_FAIL_OPEN=true`. Before redirecting a visitor without a
+pass, the middleware checks the room's status (1.5 seconds,
+`HIBIRA_WAITING_ROOM_FAIL_OPEN_TIMEOUT`, one check per room every 15
+seconds). A timeout, network error or 5xx lets the visitor through, with
+`$request->attributes->get('hibira_fail_open') === true` and no pass.
+
 Run the room from code or the command line:
 
 ```php
@@ -578,6 +585,8 @@ composer test
   `routes/channels.php` 都不用改，之后停掉 `reverb:start` 即可。
 - 部署到 Forge、Vapor、Laravel Cloud 或 Octane / FrankenPHP 都不需要额外跑
   WebSocket 服务，只要保留 queue worker。
+- 等候室 middleware 设 `HIBIRA_WAITING_ROOM_FAIL_OPEN=true` 后，等候页连不上时
+  （1.5 秒超时、网络错误或 5xx）会直接放行访客，不会让页面打不开。
 - `php artisan hibira:doctor` 检查整套设置，并给出修正方法。
 - `php artisan hibira:check` 会以 `APP_URL` 的来源实际连一次 WebSocket，检查
   Allowed origins。`localhost` 和 `127.0.0.1` 在浏览器看来是不同网站，两个都

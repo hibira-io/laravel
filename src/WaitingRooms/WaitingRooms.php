@@ -23,6 +23,9 @@ class WaitingRooms
     /** @var GuzzleClient|null */
     protected $http;
 
+    /** @var array<string, array{0: bool, 1: int}> reachable() answers and when they expire */
+    protected static $probes = [];
+
     public function __construct(array $config, ?GuzzleClient $http = null)
     {
         $this->config = $config;
@@ -59,6 +62,48 @@ class WaitingRooms
     public function enabled(): bool
     {
         return filter_var($this->config['waiting_rooms']['enabled'] ?? true, FILTER_VALIDATE_BOOLEAN);
+    }
+
+    /** Whether the middleware lets visitors through when the waiting page can't be reached. */
+    public function failOpen(): bool
+    {
+        return filter_var($this->config['waiting_rooms']['fail_open'] ?? false, FILTER_VALIDATE_BOOLEAN);
+    }
+
+    /**
+     * Whether the room's waiting page answers, the way a visitor's browser
+     * reaches it: GET /waitroom/KEY/ROOM within fail_open_timeout seconds
+     * (default 1.5). A timeout, a network error or a 5xx is false. The
+     * answer is kept for 15 seconds per room, so a busy site checks at most
+     * once every 15 seconds.
+     */
+    public function reachable(string $room, ?int $now = null): bool
+    {
+        $now = $now ?? time();
+        $base = rtrim($this->config['waiting_rooms']['page_host'] ?? '', '/') ?: $this->baseUrl();
+        $url = $base.'/waitroom/'.rawurlencode((string) $this->config['key']).'/'.rawurlencode($room);
+        if (isset(static::$probes[$url]) && static::$probes[$url][1] > $now) {
+            return static::$probes[$url][0];
+        }
+        $timeout = (float) ($this->config['waiting_rooms']['fail_open_timeout'] ?? 1.5);
+        try {
+            [$status] = $this->send('GET', $url, '', $timeout);
+            $up = $status > 0 && $status < 500;
+        } catch (Throwable $e) {
+            $up = false;
+        }
+        if (count(static::$probes) > 256) {
+            static::$probes = [];
+        }
+        static::$probes[$url] = [$up, $now + 15];
+
+        return $up;
+    }
+
+    /** Forgets reachable() answers (for tests). */
+    public static function forgetProbes(): void
+    {
+        static::$probes = [];
     }
 
     /** https://ws.hibira.io, or the host and port from config/hibira.php. */
@@ -189,14 +234,14 @@ class WaitingRooms
      *
      * @return array{0: int, 1: string} status and body
      */
-    protected function send(string $method, string $url, string $json): array
+    protected function send(string $method, string $url, string $json, float $timeout = 10): array
     {
         if ($this->http === null && class_exists(Http::class) && method_exists(PendingRequest::class, 'withBody')) {
             // Through the facade: before Laravel 9 the factory is not a
             // singleton, so only the facade's instance carries Http::fake().
             $request = Http::getFacadeRoot()
                 ->withOptions($this->config['client_options'] ?? [])
-                ->timeout(10)
+                ->timeout($timeout)
                 ->accept('application/json');
             $options = [];
             if ($json !== '') {
@@ -212,7 +257,7 @@ class WaitingRooms
         if ($this->http === null) {
             $this->http = new GuzzleClient($this->config['client_options'] ?? []);
         }
-        $options = ['headers' => ['Accept' => 'application/json'], 'http_errors' => false, 'timeout' => 10];
+        $options = ['headers' => ['Accept' => 'application/json'], 'http_errors' => false, 'timeout' => $timeout];
         if ($json !== '') {
             $options['body'] = $json;
             $options['headers']['Content-Type'] = 'application/json';

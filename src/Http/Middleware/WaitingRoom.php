@@ -15,6 +15,11 @@ use Symfony\Component\HttpFoundation\Cookie;
  * ?hibira_pass=..., which is checked, kept in a cookie until it expires,
  * and taken off the address. The pass is on $request->attributes as
  * "hibira_pass" (a Hibira\Laravel\WaitingRooms\Pass).
+ *
+ * With HIBIRA_WAITING_ROOM_FAIL_OPEN=true, visitors without a pass are let
+ * through (no "hibira_pass", "hibira_fail_open" set to true) when the
+ * waiting page doesn't answer, instead of being sent to a page that won't
+ * load.
  */
 class WaitingRoom
 {
@@ -48,6 +53,12 @@ class WaitingRoom
 
         if ($pass = $this->rooms->verifyPass($request->cookies->get($cookie), $room)) {
             $request->attributes->set('hibira_pass', $pass);
+
+            return $next($request);
+        }
+
+        if ($this->rooms->failOpen() && ! $this->rooms->reachable($room)) {
+            $request->attributes->set('hibira_fail_open', true);
 
             return $next($request);
         }
