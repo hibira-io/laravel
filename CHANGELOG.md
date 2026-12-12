@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.8.0
+
+- Chat: `Hibira::chat()` (and the `HibiraChat` facade) is a client for the
+  Hibira Chat API: conversations, members (`syncMembers()` adds and removes
+  in one call), messages, system messages, read receipts, a user's inbox and
+  usage. `userToken()` signs a chat user token and `signIn()` answers
+  `pusher.signin`, both locally with the app secret.
+- Chat: `php artisan hibira:install --chat` turns on two routes for signed-in
+  users, `GET hibira/chat/token` and `POST hibira/chat/user-auth`, plus an
+  optional `api/` copy for mobile apps (`chat.api_middleware`, for example
+  `['api', 'auth:sanctum']`).
+- Chat: the `HasHibiraChat` trait gives a user model `hibiraChatToken()`,
+  `hibiraConversations()`, `startHibiraChat()` (one direct conversation per
+  set of people) and `sendHibiraChatMessage()`.
+- Chat: notifications can post to a conversation through the `hibira-chat`
+  channel with `HibiraChatMessage`.
+
 ## 0.7.0
 
 - Waiting rooms: `HIBIRA_WAITING_ROOM_FAIL_OPEN=true` lets visitors

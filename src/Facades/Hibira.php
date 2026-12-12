@@ -25,6 +25,12 @@ class Hibira extends Facade
         return static::$app->make('hibira.waiting-rooms')->room($name);
     }
 
+    /** The Chat API: Hibira::chat()->sendMessage('class-6a', $user->id, 'Hello'). */
+    public static function chat(): \Hibira\Laravel\Chat\Chat
+    {
+        return static::$app->make('hibira.chat');
+    }
+
     protected static function getFacadeAccessor(): string
     {
         return 'hibira';

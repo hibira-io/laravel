@@ -61,6 +61,12 @@ class Hibira
         }));
     }
 
+    /** The Chat API client: conversations, members, messages and user tokens. */
+    public function chat(): Chat\Chat
+    {
+        return new Chat\Chat($this->config);
+    }
+
     /**
      * The Beams-compatible push notifications client.
      *
