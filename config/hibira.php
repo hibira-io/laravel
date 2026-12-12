@@ -101,12 +101,66 @@ return [
     */
 
     'chat' => [
+        // managed: the Hibira Chat API stores conversations (HibiraChat).
+        // local: customer-managed, everything in your own database (below).
+        'driver' => env('HIBIRA_CHAT_DRIVER', 'managed'),
         'routes' => env('HIBIRA_CHAT_ROUTES', false),
         'prefix' => 'hibira/chat',
         'middleware' => ['web', 'auth'],
         'api_middleware' => [],
         'token_ttl' => (int) env('HIBIRA_CHAT_TOKEN_TTL', 3600),
         'timeout' => 15,
+
+        /*
+        | Customer-managed chat (driver = local, PHP 8.1+ and Laravel 10+).
+        | Conversations, members, messages, reads, reactions and files live in
+        | your database (php artisan hibira:chat:install --driver=local, then
+        | php artisan migrate). Hibira only carries hints such as
+        | {"seq": 7, "from": "42", "rev": 12}, never message text.
+        |
+        | Routes: <prefix>/me, /conversations, /conversations/{id}/messages ...
+        | (hibira-io/chat-ui spec/openapi.yaml), as the user of your own auth.
+        | Mobile apps with Sanctum: middleware ['api', 'auth:sanctum'].
+        */
+        'local' => [
+            'routes' => env('HIBIRA_CHAT_LOCAL_ROUTES', true),
+            'prefix' => env('HIBIRA_CHAT_PREFIX', 'api/chat'),
+            // Comma-separated, e.g. HIBIRA_CHAT_MIDDLEWARE=api,auth:sanctum
+            'middleware' => array_values(array_filter(array_map('trim', explode(',', (string) env('HIBIRA_CHAT_MIDDLEWARE', 'web,auth'))))),
+            // Channel auth (Broadcast::channel) guards; null: the default.
+            'guards' => null,
+            'connection' => env('HIBIRA_CHAT_DB_CONNECTION'),
+            'table_prefix' => env('HIBIRA_CHAT_TABLE_PREFIX', 'chat_'),
+            // Identity: a class implementing Chat\Local\IdentityResolver, or
+            // the default Eloquent one with these settings.
+            'identity' => null,
+            'user_model' => null,
+            'name_column' => 'name',
+            // Multi-tenant apps: a class implementing Chat\Local\TenantResolver.
+            'tenant' => null,
+            'channel_prefix' => 'private-chat.',
+            'user_channel_prefix' => 'private-chat-user.',
+            'max_length' => 4000,
+            'max_members' => 1000,
+            'user_hints_max_members' => 100,
+            // Per user per minute.
+            'rate_limits' => ['send' => 30, 'read' => 240],
+            'attachments' => [
+                'disk' => env('HIBIRA_CHAT_DISK'),
+                'path' => 'hibira-chat',
+                'max_kb' => 10240,
+                'mimes' => ['image/*', 'application/pdf', 'text/plain', 'application/zip'],
+            ],
+            // End a removed member's connections (needs pusher.signin user IDs).
+            'terminate_connections' => false,
+            'outbox' => [
+                'delivery' => env('HIBIRA_CHAT_DELIVERY', 'terminate'),
+                'queue' => null,
+                'max_attempts' => 12,
+                'lease_seconds' => 30,
+                'prune_hours' => 24,
+            ],
+        ],
     ],
 
     /*
