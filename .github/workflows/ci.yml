@@ -105,7 +105,7 @@ jobs:
         options: >-
           --health-cmd="pg_isready -U chat" --health-interval=5s --health-timeout=5s --health-retries=20
     env:
-      # Switch to main once hibira-io/chat-ui#9 is merged.
+      # The spec branch while hibira-io/chat-ui#9 is open; main once it merges.
       CHAT_UI_REF: claude/project-thread-48u3zc
       DB_HOST: 127.0.0.1
       DB_DATABASE: chat
@@ -113,11 +113,10 @@ jobs:
       DB_PASSWORD: chat
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: hibira-io/chat-ui
-          ref: ${{ env.CHAT_UI_REF }}
-          path: .chat-ui
+      - name: Fetch the conformance suite
+        run: |
+          git clone --depth 1 --branch "$CHAT_UI_REF" https://github.com/hibira-io/chat-ui.git .chat-ui \
+            || git clone --depth 1 https://github.com/hibira-io/chat-ui.git .chat-ui
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: '8.4'
