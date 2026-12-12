@@ -4,7 +4,7 @@
 
 [![ci](https://github.com/hibira-io/laravel/actions/workflows/ci.yml/badge.svg)](https://github.com/hibira-io/laravel/actions/workflows/ci.yml)
 
-Laravel broadcasting, push notifications, webhooks, waiting rooms and
+Laravel broadcasting, push notifications, webhooks, waiting rooms, chat and
 Laravel AI SDK streaming for [Hibira](https://hibira.io), set up with one
 `composer require`.
 
@@ -283,6 +283,109 @@ The route skips CSRF because it is outside the `web` middleware group.
 After you rotate the app secret, webhooks keep verifying with the old
 secret until you deploy the new one.
 
+## Chat
+
+The [Hibira Chat API](https://hibira.io/chat-api?utm_source=github&utm_medium=readme)
+stores conversations, members and messages for you, with read receipts,
+unread counts and push to offline phones. Your server decides who talks to
+whom; browsers and apps read and write as their own user and get new
+messages live. No chat tables of your own.
+
+```sh
+php artisan hibira:install --chat
+```
+
+That sets `HIBIRA_CHAT_ROUTES=true`, which adds two routes for signed-in
+users:
+
+| Route | For |
+|---|---|
+| `GET /hibira/chat/token` | a Chat API user token (the web chat, the iOS, Android, Flutter and React Native UI kits) |
+| `POST /hibira/chat/user-auth` | `pusher.signin()`, so `chat.*` events arrive on the user's connection |
+
+Mobile apps that sign in with an API token get the same two under `api/`
+when you publish the config and set `'api_middleware' => ['api', 'auth:sanctum']`
+under `chat`.
+
+Add the trait to your User model:
+
+```php
+use Hibira\Laravel\Chat\HasHibiraChat;
+
+class User extends Authenticatable
+{
+    use HasHibiraChat; // hibiraChatId() is the auth identifier, hibiraChatName() the name
+}
+```
+
+Then from your server:
+
+```php
+use Hibira\Laravel\Facades\HibiraChat;
+
+// A direct chat between two people: the same pair always gets the same conversation.
+$conversation = $teacher->startHibiraChat([$parent]);
+$teacher->sendHibiraChatMessage($conversation['conversation']['id'], 'See you at the parents evening.');
+
+// A group kept in step with your database: creates it, adds and removes members.
+HibiraChat::syncMembers('class-'.$class->id, $class->students->pluck('id')->push($class->teacher_id), [
+    'name' => $class->name,
+]);
+
+// Read history and a user's inbox.
+HibiraChat::messages('class-12', null, null, 50); // the newest 50
+$teacher->hibiraConversations();                    // with unread counts and the last message
+```
+
+Every other Chat API call is `HibiraChat::request('POST', '/conversations/c1/typing', [], [...])`.
+Errors throw `Hibira\Laravel\Chat\ChatException` with the HTTP status as
+the code.
+
+### Notifications into a conversation
+
+The `hibira-chat` notification channel posts a notification into a
+conversation, from a member or as a system message:
+
+```php
+use Hibira\Laravel\Chat\HibiraChatMessage;
+
+class SchoolClosed extends Notification
+{
+    public function via($notifiable) { return ['hibira-chat']; }
+
+    public function toHibiraChat($notifiable)
+    {
+        return HibiraChatMessage::create('School closes at noon on Friday.')
+            ->push('always', 'School notice'); // ->from($principal) to send as a member
+    }
+}
+
+// The class model says which conversation it is
+public function routeNotificationForHibiraChat() { return 'class-'.$this->id; }
+```
+
+### In the browser and in apps
+
+```js
+import Pusher from 'pusher-js';
+
+const pusher = new Pusher(import.meta.env.VITE_HIBIRA_APP_KEY, {
+  cluster: 'hkg',
+  wsHost: import.meta.env.VITE_HIBIRA_HOST,
+  forceTLS: true,
+  userAuthentication: { endpoint: '/hibira/chat/user-auth', headers: { 'X-CSRF-TOKEN': csrf } },
+});
+pusher.signin();
+pusher.user.bind('chat.message', ({ message }) => show(message));
+
+// The user token lets the page read and send without routes of your own
+const { token } = await (await fetch('/hibira/chat/token')).json();
+```
+
+The [Chat UI kits](https://hibira.io/guides/chat-ui-kits?utm_source=github&utm_medium=readme)
+give iOS, Android, Flutter and React Native apps ready-made conversation
+screens with the same two routes.
+
 ## Waiting rooms
 
 Put a ticket drop or a launch page behind a Hibira waiting room: visitors
@@ -473,6 +576,8 @@ php artisan vendor:publish --tag=hibira-config
 | `chunking.max_bytes` | `HIBIRA_MAX_EVENT_BYTES` | `4096`, the Free plan's per-event limit |
 | `chunking.events` | `HIBIRA_CHUNK_EVENTS` | `ai`; or `all`, `off` |
 | `ai.channels` | `HIBIRA_AI_CHANNELS` | `true`: authorize the `AgentChannel` channels |
+| `chat.routes` | `HIBIRA_CHAT_ROUTES` | `false`; `true` adds the chat token and sign-in routes |
+| `chat.token_ttl` | `HIBIRA_CHAT_TOKEN_TTL` | `3600` seconds |
 | `waiting_rooms.enabled` | `HIBIRA_WAITING_ROOMS` | `true`; `false` lets every request past `hibira.waiting` |
 | `waiting_rooms.previous_secret` | `HIBIRA_PREVIOUS_APP_SECRET` | none |
 | `waiting_rooms.page_host` | `HIBIRA_WAITING_ROOM_HOST` | the `host` above |
@@ -591,3 +696,8 @@ composer test
 - `php artisan hibira:check` 会以 `APP_URL` 的来源实际连一次 WebSocket，检查
   Allowed origins。`localhost` 和 `127.0.0.1` 在浏览器看来是不同网站，两个都
   会检查。
+- Chat：`php artisan hibira:install --chat` 会加上 `GET /hibira/chat/token`
+  （Chat API user token）和 `POST /hibira/chat/user-auth`（`pusher.signin()`）
+  两条路由。User model 加上 `HasHibiraChat` 后可用 `startHibiraChat()` 开一对一
+  对话，`HibiraChat::syncMembers()` 让班级或群组成员与数据库同步，
+  `hibira-chat` 通知频道可以把 Laravel 通知发进对话。

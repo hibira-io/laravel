@@ -86,6 +86,31 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Chat
+    |--------------------------------------------------------------------------
+    |
+    | HibiraChat (the Chat API) needs only the credentials above. routes adds
+    | two endpoints for your signed-in users:
+    |
+    |   GET  hibira/chat/token      a Chat API user token (UI kits, web chat)
+    |   POST hibira/chat/user-auth  pusher.signin(), so chat.* events arrive
+    |
+    | api_middleware adds the same two under api/ for mobile apps that sign in
+    | with a token, for example ['api', 'auth:sanctum'].
+    |
+    */
+
+    'chat' => [
+        'routes' => env('HIBIRA_CHAT_ROUTES', false),
+        'prefix' => 'hibira/chat',
+        'middleware' => ['web', 'auth'],
+        'api_middleware' => [],
+        'token_ttl' => (int) env('HIBIRA_CHAT_TOKEN_TTL', 3600),
+        'timeout' => 15,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Waiting rooms
     |--------------------------------------------------------------------------
     |

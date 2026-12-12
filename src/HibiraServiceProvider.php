@@ -3,12 +3,16 @@
 namespace Hibira\Laravel;
 
 use Hibira\Laravel\Ai\AgentChannel;
+use Hibira\Laravel\Chat\Chat;
+use Hibira\Laravel\Chat\HibiraChatChannel;
 use Hibira\Laravel\Console\CheckCommand;
 use Hibira\Laravel\Console\DoctorCommand;
 use Hibira\Laravel\Console\InstallCommand;
 use Hibira\Laravel\Console\WaitingRoomCommand;
 use Hibira\Laravel\Http\Middleware\WaitingRoom as WaitingRoomMiddleware;
 use Hibira\Laravel\WaitingRooms\WaitingRooms;
+use Hibira\Laravel\Http\Controllers\ChatSignInController;
+use Hibira\Laravel\Http\Controllers\ChatTokenController;
 use Hibira\Laravel\Http\Controllers\PushTokenController;
 use Hibira\Laravel\Http\Controllers\WebhookController;
 use Hibira\Laravel\Push\HibiraPushChannel;
@@ -41,6 +45,10 @@ class HibiraServiceProvider extends ServiceProvider
             return new WaitingRooms($app['config']['hibira']);
         });
         $this->app->alias(WaitingRooms::class, 'hibira.waiting-rooms');
+        $this->app->singleton(Chat::class, function ($app) {
+            return new Chat($app['config']['hibira']);
+        });
+        $this->app->alias(Chat::class, 'hibira.chat');
         $this->app->singleton('hibira.push', function ($app) {
             return $app->make(Hibira::class)->push();
         });
@@ -85,6 +93,9 @@ class HibiraServiceProvider extends ServiceProvider
             $channels->extend('hibira-push', function ($app) {
                 return $app->make(HibiraPushChannel::class);
             });
+            $channels->extend('hibira-chat', function ($app) {
+                return $app->make(HibiraChatChannel::class);
+            });
         });
 
         $this->app['router']->aliasMiddleware('hibira.waiting', WaitingRoomMiddleware::class);
@@ -128,6 +139,23 @@ class HibiraServiceProvider extends ServiceProvider
             Route::middleware($config['push']['token_middleware'] ?? ['web', 'auth'])
                 ->get($path, PushTokenController::class)
                 ->name('hibira.push.token');
+        }
+
+        $chat = $config['chat'] ?? [];
+        if (filter_var($chat['routes'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            $prefix = trim($chat['prefix'] ?? 'hibira/chat', '/');
+            $groups = ['hibira.chat.' => $chat['middleware'] ?? ['web', 'auth']];
+            // The apps sign in with their API token (Sanctum, Passport) under api/.
+            if (! empty($chat['api_middleware'])) {
+                $groups['hibira.chat.api.'] = $chat['api_middleware'];
+            }
+            foreach ($groups as $name => $middleware) {
+                $path = $name === 'hibira.chat.' ? $prefix : 'api/'.$prefix;
+                Route::middleware($middleware)->group(function () use ($path, $name) {
+                    Route::get($path.'/token', ChatTokenController::class)->name($name.'token');
+                    Route::post($path.'/user-auth', ChatSignInController::class)->name($name.'user-auth');
+                });
+            }
         }
 
         if ($path = $config['webhooks']['path'] ?? null) {

@@ -10,7 +10,8 @@ class InstallCommand extends Command
     protected $signature = 'hibira:install
         {--force : Overwrite resources/js/echo.js if it exists}
         {--no-echo : Do not write the Echo client}
-        {--from-reverb : Switch an app from Laravel Reverb: replace its Echo client and comment out the REVERB_* settings}';
+        {--from-reverb : Switch an app from Laravel Reverb: replace its Echo client and comment out the REVERB_* settings}
+        {--chat : Turn on the Chat token and sign-in routes (HIBIRA_CHAT_ROUTES=true)}';
 
     protected $description = 'Set up Hibira: .env keys, the hibira broadcast connection and a Laravel Echo client';
 
@@ -68,6 +69,10 @@ class InstallCommand extends Command
             $this->line('  2. <comment>npm install laravel-echo pusher-js</comment> and import "./echo" in resources/js/app.js.');
         }
         $this->line('  3. <comment>php artisan hibira:check</comment> to test the connection.');
+        if ($this->option('chat')) {
+            $this->line('  4. Chat: your signed-in users get a token from <comment>GET /hibira/chat/token</comment> and sign in to realtime at <comment>POST /hibira/chat/user-auth</comment>.');
+            $this->line('     For mobile apps with Sanctum tokens, set hibira.chat.api_middleware to <comment>[\'api\', \'auth:sanctum\']</comment> (php artisan vendor:publish --tag=hibira-config).');
+        }
 
         if ($fromReverb) {
             $this->line('');
@@ -274,6 +279,13 @@ $call", '/^import .+;[ \t]*$/m');
         }
 
         $wanted = self::ENV;
+        if ($this->option('chat')) {
+            if (preg_match('/^HIBIRA_CHAT_ROUTES=(.*)$/m', $env, $m) && trim($m[1]) !== 'true') {
+                $env = preg_replace('/^HIBIRA_CHAT_ROUTES=.*$/m', 'HIBIRA_CHAT_ROUTES=true', $env, 1);
+                $changed++;
+            }
+            $wanted['HIBIRA_CHAT_ROUTES'] = 'true';
+        }
         foreach (self::CLIENT_ENV as $key) {
             $wanted[strtoupper($bundler).'_'.$key] = '"${'.$key.'}"';
         }
