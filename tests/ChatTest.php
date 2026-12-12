@@ -93,6 +93,15 @@ class ChatTest extends TestCase
         $this->assertNull($chat->getConversation('missing'));
     }
 
+    public function test_deleting_a_missing_conversation_is_fine()
+    {
+        $chat = $this->fakeHibira([[404, '{"error":"conversation not found"}'], [500, '{"error":"boom"}']]);
+
+        $this->assertSame([], $chat->deleteConversation('gone'));
+        $this->expectException(ChatException::class);
+        $chat->deleteConversation('c1');
+    }
+
     public function test_sync_members_adds_and_removes()
     {
         $chat = $this->fakeHibira([

@@ -48,10 +48,17 @@ class Chat
         }
     }
 
-    /** Deletes a conversation with its members, messages and files. */
+    /** Deletes a conversation with its members, messages and files. One that is already gone is fine. */
     public function deleteConversation(string $conversationId): array
     {
-        return $this->request('DELETE', '/conversations/'.self::segment($conversationId));
+        try {
+            return $this->request('DELETE', '/conversations/'.self::segment($conversationId));
+        } catch (ChatException $e) {
+            if ($e->getCode() === 404) {
+                return [];
+            }
+            throw $e;
+        }
     }
 
     /** @param iterable<string|int> $userIds */
