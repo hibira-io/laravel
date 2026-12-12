@@ -161,14 +161,14 @@ class ChatTest extends TestCase
         $user = new ChatTestUser(['id' => 7, 'name' => 'Priya Raman']);
 
         $this->actingAs($user)->getJson('/hibira/chat/token')
-            ->assertOk()
+            ->assertStatus(200)
             ->assertJson(['user_id' => '7']);
 
-        $response = $this->actingAs($user)->postJson('/hibira/chat/user-auth', ['socket_id' => '1.2'])->assertOk();
+        $response = $this->actingAs($user)->postJson('/hibira/chat/user-auth', ['socket_id' => '1.2'])->assertStatus(200);
         $this->assertSame('{"id":"7","user_info":{"name":"Priya Raman"}}', $response->json('user_data'));
 
         $this->actingAs($user)->postJson('/hibira/chat/user-auth', ['socket_id' => 'bad'])->assertStatus(422);
-        $this->actingAs($user)->getJson('/api/hibira/chat/token')->assertOk();
+        $this->actingAs($user)->getJson('/api/hibira/chat/token')->assertStatus(200);
     }
 
     public function test_routes_need_a_signed_in_user()
