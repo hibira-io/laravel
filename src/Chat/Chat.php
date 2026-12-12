@@ -257,6 +257,17 @@ class Chat
         return is_array($data) ? $data : [];
     }
 
+    /**
+     * Where browsers and apps call the Chat API themselves with a user token
+     * (Authorization: Bearer), such as https://ws.hibira.io/apps/123/chat/me.
+     */
+    public function clientUrl(): string
+    {
+        $this->requireCredentials();
+
+        return $this->baseUrl().'/apps/'.rawurlencode((string) $this->config['app_id']).'/chat/me';
+    }
+
     /** https://ws.hibira.io, or the host and port from config/hibira.php. */
     public function baseUrl(): string
     {

@@ -6,7 +6,8 @@
   Hibira Chat API: conversations, members (`syncMembers()` adds and removes
   in one call), messages, system messages, read receipts, a user's inbox and
   usage. `userToken()` signs a chat user token and `signIn()` answers
-  `pusher.signin`, both locally with the app secret.
+  `pusher.signin`, both locally with the app secret; `clientUrl()` is where
+  browsers call the Chat API themselves with that token.
 - Chat: `php artisan hibira:install --chat` turns on two routes for signed-in
   users, `GET hibira/chat/token` and `POST hibira/chat/user-auth`, plus an
   optional `api/` copy for mobile apps (`chat.api_middleware`, for example

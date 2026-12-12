@@ -133,6 +133,12 @@ class ChatTest extends TestCase
         $this->assertSame($expected, $signature);
     }
 
+    public function test_client_url_points_at_the_me_routes()
+    {
+        $this->assertStringEndsWith('/apps/'.config('hibira.app_id').'/chat/me', app(Chat::class)->clientUrl());
+        $this->assertStringStartsWith(app(Chat::class)->baseUrl(), app(Chat::class)->clientUrl());
+    }
+
     public function test_sign_in_signs_the_user_data()
     {
         $auth = app(Chat::class)->signIn('123.456', '42', ['name' => 'Priya']);
