@@ -75,3 +75,56 @@ jobs:
           if [ -n "${{ matrix.ai }}" ]; then composer require --dev "laravel/ai:${{ matrix.ai }}" --no-interaction --no-update; fi
           composer update ${{ matrix.lowest }} --no-plugins --prefer-dist --no-interaction --no-progress --with-all-dependencies
       - run: vendor/bin/phpunit
+
+  # Customer-managed chat: a fresh Laravel app follows the Quick Start and
+  # passes the cross-framework conformance suite (hibira-io/chat-ui
+  # spec/conformance) on each database, with parallel PHP workers.
+  chat-conformance:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [sqlite, mysql, pgsql]
+    name: Chat conformance / Laravel 13 / ${{ matrix.db }}
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: chat
+          MYSQL_ROOT_PASSWORD: chat
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -pchat" --health-interval=5s --health-timeout=5s --health-retries=20
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: chat
+          POSTGRES_USER: chat
+          POSTGRES_PASSWORD: chat
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd="pg_isready -U chat" --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      # Switch to main once hibira-io/chat-ui#9 is merged.
+      CHAT_UI_REF: claude/project-thread-48u3zc
+      DB_HOST: 127.0.0.1
+      DB_DATABASE: chat
+      DB_USERNAME: ${{ matrix.db == 'mysql' && 'root' || 'chat' }}
+      DB_PASSWORD: chat
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: hibira-io/chat-ui
+          ref: ${{ env.CHAT_UI_REF }}
+          path: .chat-ui
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite, pdo_mysql, pdo_pgsql
+          coverage: none
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Quick Start + conformance
+        run: scripts/conformance-app.sh "$RUNNER_TEMP/app" "$PWD/.chat-ui" ${{ matrix.db }}

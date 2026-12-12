@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.9.0 (Preview: customer-managed chat)
+
+- Chat: `HIBIRA_CHAT_DRIVER=local` keeps conversations, members, messages,
+  read receipts, reactions, mentions and attachments in your own database
+  through Eloquent (PHP 8.1+, Laravel 10+). `php artisan hibira:chat:install
+  --driver=local` publishes one additive migration; `php artisan migrate`
+  adds the `chat_*` tables (prefix and connection configurable).
+- Chat: REST routes under `/api/chat` for your signed-in users, following
+  hibira-io/chat-ui spec v1.1 (sync with `after` + `since_rev`, history,
+  idempotent send with `client_id`, edit, delete, reactions, read, typing,
+  search, members, attachments), with the spec's error shape and rate limits.
+- Chat: channel auth for `private-chat.{id}` (members) and
+  `private-chat-user.{id}` registered automatically.
+- Chat: transactional outbox (`chat_outbox`): hints are written with the
+  change and published after the response, from a queue job or by
+  `php artisan hibira:chat:outbox [--loop]`, with leases, exponential backoff
+  and dead letters (`--retry-dead`). `php artisan hibira:chat:status` shows
+  the backlog.
+- Chat: `IdentityResolver` (any user key type) and `TenantResolver`
+  (tenant-scoped queries) hooks, and a `hibira-chat` Gate for your own rules.
+- The managed driver (Hibira Chat API) is unchanged and stays the default.
+
 ## 0.8.0
 
 - Chat: `Hibira::chat()` (and the `HibiraChat` facade) is a client for the

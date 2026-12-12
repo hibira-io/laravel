@@ -386,6 +386,105 @@ The [Chat UI kits](https://hibira.io/guides/chat-ui-kits?utm_source=github&utm_m
 give iOS, Android, Flutter and React Native apps ready-made conversation
 screens with the same two routes.
 
+## Chat in your own database (customer-managed)
+
+Prefer to keep every conversation in your own database? The `local` chat
+driver stores conversations, members, messages, read receipts, reactions
+and attachments in your app's database through Eloquent, with your own
+users and your own auth. Hibira only carries the realtime hints
+(`{"seq": 7, "from": "42", "rev": 12}`), never message text, and you don't
+need a Chat API plan. Needs PHP 8.1+ and Laravel 10+ (Preview).
+
+```sh
+php artisan hibira:chat:install --driver=local   # sets HIBIRA_CHAT_DRIVER=local, publishes one migration
+php artisan migrate                              # adds chat_* tables; never drops or changes yours
+```
+
+Then schedule the outbox so hints that Hibira didn't get are retried:
+
+```php
+// routes/console.php
+Schedule::command('hibira:chat:outbox')->everyMinute();
+```
+
+Your signed-in users now have a chat API at `/api/chat` (the routes in
+[chat-ui spec/openapi.yaml](https://github.com/hibira-io/chat-ui/blob/main/spec/openapi.yaml)):
+
+| Route | |
+|---|---|
+| `GET /api/chat/me` | The user and their channel `private-chat-user.{id}` |
+| `GET/POST /api/chat/conversations` | List (with unread counts) / start a direct or group conversation |
+| `GET /api/chat/conversations/{id}/messages?after=&since_rev=` | New messages plus edits, deletes and reactions since `rev` |
+| `GET …/messages?before=` | Older messages |
+| `POST …/messages` | Send (`client_id` makes retries safe) |
+| `PATCH/DELETE …/messages/{seq}` | Edit / delete |
+| `POST/DELETE …/messages/{seq}/reactions` | React |
+| `POST …/read`, `POST …/typing`, `GET …/search?q=` | Read receipts, typing, search |
+| `POST …/members`, `DELETE …/members/{user}` | Group members (removal ends access at once) |
+| `POST …/attachments`, `GET /api/chat/attachments/{id}` | Files on your own disk, members only |
+
+Channel auth for `private-chat.{id}` (members only) and
+`private-chat-user.{id}` (that user) is registered for you on
+`/broadcasting/auth`.
+
+In the browser, [`@hibira-io/chat-ui`](https://github.com/hibira-io/chat-ui)
+reads and writes those routes:
+
+```js
+import { createChatClient, createConversation } from '@hibira-io/chat-ui';
+
+const chat = createChatClient({
+  baseUrl: '/api/chat',
+  headers: () => ({ 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content }),
+});
+const { channel, load, send } = chat.forConversation(conversationId);
+createConversation({ pusher: window.Echo.connector.pusher, channel, me: String(userId), load, send }).start();
+```
+
+How it works:
+
+- **Your database is the source of truth.** Each change runs in one
+  transaction: the conversation row's `last_seq`/`rev` go up (an `UPDATE`
+  that locks the row, so concurrent sends never share a seq), the message is
+  stored, and its hint goes into `chat_outbox`. A rolled-back change
+  publishes nothing.
+- **Hibira outages never lose messages.** Hints are published after the
+  response (`HIBIRA_CHAT_DELIVERY=terminate`, default), from a queue job
+  (`queue`) or only by `php artisan hibira:chat:outbox --loop` (`worker`).
+  Failures retry with exponential backoff (1 s → 5 min) and are
+  dead-lettered after 12 attempts; `hibira:chat:outbox --retry-dead`
+  requeues them. Rows are claimed with a lease, so several workers can run.
+- **Pages always catch up.** Delivery is at least once and pages compare
+  `seq`/`rev`, so repeats and out-of-order hints are harmless, and a page
+  that was offline loads everything it missed, including edits and deletes.
+- **Access:** non-members get 404 on every route; only the sender edits;
+  the sender or a group owner/admin deletes; a removed member is refused by
+  the API and by channel auth immediately. Add your own rules with
+  `Gate::define('hibira-chat', fn ($user, string $action, $conversation) => …)`.
+- **Users:** any key type (int, UUID, ULID, string); chat IDs are strings.
+  Implement `Hibira\Laravel\Chat\Local\IdentityResolver` to map users your
+  own way, and `TenantResolver` to scope every query by tenant.
+- Attachments go to your filesystem disk (`HIBIRA_CHAT_DISK`) and download
+  only through the chat route, for members.
+- Health: `php artisan hibira:chat:status` (tables, outbox backlog, dead hints).
+
+Settings live under `hibira.chat.local` (`php artisan vendor:publish
+--tag=hibira-config`): route prefix and middleware (for example
+`['api', 'auth:sanctum']` for mobile apps), database connection, table
+prefix, limits, attachment disk and types, delivery mode.
+
+| Feature | Managed (`HIBIRA_CHAT_DRIVER=managed`) | Local (`local`) |
+|---|---|---|
+| Storage | Hibira | Your database |
+| Direct + group conversations, members, roles | Yes | Yes |
+| Send, history, sync, edit, delete | Yes | Yes |
+| Read receipts, unread counts, typing | Yes | Yes |
+| Reactions, replies, mentions, attachments, search | Yes | Yes (search: SQL `LIKE`) |
+| Missed-edit recovery | Live events | `rev` + `changes` |
+| Push to offline phones | Yes | Not yet |
+| Pins, forwarding, translation, calls | Yes | Not yet |
+| Needs a Chat API plan | Yes | No (Realtime only) |
+
 ## Waiting rooms
 
 Put a ticket drop or a launch page behind a Hibira waiting room: visitors
@@ -701,3 +800,5 @@ composer test
   两条路由。User model 加上 `HasHibiraChat` 后可用 `startHibiraChat()` 开一对一
   对话，`HibiraChat::syncMembers()` 让班级或群组成员与数据库同步，
   `hibira-chat` 通知频道可以把 Laravel 通知发进对话。
+
+- 客户自管聊天（`HIBIRA_CHAT_DRIVER=local`）：`php artisan hibira:chat:install --driver=local` 后 `php artisan migrate`，对话、成员、消息、已读、表情和附件都存在你自己的数据库（Eloquent），用你自己的用户和登录；Hibira 只传 seq/rev 提示，不传消息内容。变更与提示在同一个事务写入 outbox，Hibira 断线也不会丢消息，离线时错过的编辑和删除会自动补齐。
