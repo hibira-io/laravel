@@ -43,6 +43,14 @@ class ChatError extends RuntimeException
         return new self('forbidden', $message);
     }
 
+    /**
+     * Client errors (404, 403, 422 …) are expected answers, not failures:
+     * returning nothing tells Laravel's handler not to log them.
+     */
+    public function report(): void
+    {
+    }
+
     public function status(): int
     {
         return self::STATUS[$this->errorCode] ?? 400;

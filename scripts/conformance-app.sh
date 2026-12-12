@@ -41,10 +41,21 @@ HIBIRA_SCHEME=http
 BROADCAST_CONNECTION=hibira
 HIBIRA_CHAT_DELIVERY=worker
 EOF
-grep -v -E '^(HIBIRA_|BROADCAST_CONNECTION|DB_)' .env > .env.tmp || true
+grep -v -E '^(HIBIRA_|BROADCAST_CONNECTION|DB_|CACHE_STORE)' .env > .env.tmp || true
 cat .env.tmp .env.conformance > .env && rm .env.tmp .env.conformance
 case "$DB" in
-  sqlite) echo "DB_CONNECTION=sqlite" >> .env; rm -f database/database.sqlite; touch database/database.sqlite ;;
+  sqlite)
+    echo "DB_CONNECTION=sqlite" >> .env; rm -f database/database.sqlite; touch database/database.sqlite
+    # Concurrent writers on SQLite need a busy timeout, WAL and IMMEDIATE
+    # transactions (see README "SQLite"), otherwise parallel sends fail
+    # with "database is locked".
+    sed -i -e "s/'busy_timeout' => null/'busy_timeout' => 10000/" \
+      -e "s/'journal_mode' => null/'journal_mode' => 'wal'/" \
+      -e "s/'transaction_mode' => 'DEFERRED'/'transaction_mode' => 'IMMEDIATE'/" config/database.php
+    # The rate limiter's database cache store is another SQLite writer; keep
+    # it on files so the test measures chat writes only.
+    echo "CACHE_STORE=file" >> .env
+    ;;
   mysql|pgsql)
     {
       echo "DB_CONNECTION=$DB"

@@ -142,7 +142,10 @@ class HibiraServiceProvider extends ServiceProvider
     /** The local (customer-managed) chat driver needs PHP 8.1 and Laravel 10 or later. */
     public static function localChatSupported(): bool
     {
-        return PHP_VERSION_ID >= 80100 && trait_exists('Illuminate\\Database\\Eloquent\\Concerns\\HasUlids');
+        return PHP_VERSION_ID >= 80100
+            && class_exists('Illuminate\\Foundation\\Application')
+            && version_compare(\Illuminate\Foundation\Application::VERSION, '10.0', '>=')
+            && trait_exists('Illuminate\\Database\\Eloquent\\Concerns\\HasUlids');
     }
 
     public static function localChatEnabled($app): bool

@@ -467,6 +467,11 @@ How it works:
 - Attachments go to your filesystem disk (`HIBIRA_CHAT_DISK`) and download
   only through the chat route, for members.
 - Health: `php artisan hibira:chat:status` (tables, outbox backlog, dead hints).
+- **SQLite:** fine for development. With several PHP workers sending at
+  once, set `'busy_timeout' => 10000`, `'journal_mode' => 'wal'` and
+  `'transaction_mode' => 'IMMEDIATE'` on the `sqlite` connection in
+  `config/database.php`, or concurrent sends fail with "database is locked".
+  MySQL 8+, MariaDB and PostgreSQL need nothing extra.
 
 Settings live under `hibira.chat.local` (`php artisan vendor:publish
 --tag=hibira-config`): route prefix and middleware (for example
